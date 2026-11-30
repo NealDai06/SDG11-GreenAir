@@ -28,6 +28,7 @@ public class MainFrame extends JFrame {
 
     private final CardLayout cards = new CardLayout();
     private final JPanel root = new JPanel(cards);
+    private final ApiStatusPanel apiStatus = new ApiStatusPanel();
     private final Controllers controllers;
 
     private final RegisterView registerView;
@@ -57,15 +58,25 @@ public class MainFrame extends JFrame {
         root.add(residentView, RESIDENT);
         root.add(officerView, OFFICER);
         root.add(adminView, ADMIN);
-        setContentPane(root);
+        JPanel content = new JPanel(new BorderLayout());
+        content.add(root, BorderLayout.CENTER);
+        content.add(apiStatus, BorderLayout.SOUTH);
+        setContentPane(content);
         show(LOGIN);
     }
 
-    public void show(String viewName) { cards.show(root, viewName); }
+    public void show(String viewName) {
+        cards.show(root, viewName);
+        if (LOGIN.equals(viewName)) apiStatus.notVerified();
+    }
 
     public void showRegister() { show(REGISTER); }
 
     public UserProfile currentUser() { return currentUser; }
+
+    void apiRefreshing() { apiStatus.refreshing(); }
+
+    void showApiResult(int fresh, int history, int unavailable) { apiStatus.showResult(fresh, history, unavailable); }
 
     /** Opens the dashboard that matches the user's role and registers the matching alert observer. */
     public void openDashboard(UserProfile user) {
