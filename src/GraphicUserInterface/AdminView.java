@@ -1,5 +1,6 @@
 package GraphicUserInterface;
 
+import AirQualityController.AirQualityReading;
 import MonitoringPointController.MonitoringPoint;
 import UserController.UserProfile;
 import UserController.UserRole;
@@ -13,6 +14,7 @@ import java.util.List;
 /** Administrator dashboard: user account management and monitoring point configuration. */
 public class AdminView extends JPanel {
     private final MainFrame.Controllers c;
+    private final MainFrame frame;
     private UserProfile admin;
     private final JLabel userLabel = new JLabel();
 
@@ -31,6 +33,7 @@ public class AdminView extends JPanel {
 
     public AdminView(MainFrame frame, MainFrame.Controllers controllers) {
         this.c = controllers;
+        this.frame = frame;
         setLayout(new BorderLayout());
         setBackground(Theme.BG);
         roleCombo.setRenderer(new DefaultListCellRenderer() {
@@ -206,15 +209,26 @@ public class AdminView extends JPanel {
         clearPointForm();
         if (previous != null && saved.active() &&
                 (Double.compare(previous.latitude(), lat) != 0 || Double.compare(previous.longitude(), lon) != 0)) {
+            frame.apiRefreshing();
             Theme.background(this, () -> {
                 String warning = "";
-                try { c.airQuality().refresh(saved.id()); }
+                AirQualityReading current = null;
+                try { current = c.airQuality().refresh(saved.id()); }
                 catch (IllegalStateException ex) { warning = " Current reading unavailable."; }
+                if (current != null && current.cached()) warning = " Current reading uses local historical records.";
                 try { c.airQuality().getForecast(saved.id()); }
                 catch (IllegalStateException ex) { warning += " Forecast unavailable."; }
-                return warning;
-            }, warning -> Theme.info(this, "Monitoring point saved." +
-                    (warning.isEmpty() ? " Air quality and forecast refreshed." : warning)));
+                return new PointRefreshResult(current, warning);
+            }, result -> {
+                AirQualityReading current = result.current();
+                frame.showApiResult(current != null && !current.cached() ? 1 : 0,
+                        current != null && current.cached() ? 1 : 0, current == null ? 1 : 0);
+                Theme.info(this, "Monitoring point saved." + (result.warning().isEmpty()
+                        ? " Air quality refreshed; forecast loaded." : result.warning()));
+            }, failure -> {
+                frame.showApiResult(0, 0, 1);
+                Theme.error(this, failure.getMessage());
+            });
         } else {
             Theme.info(this, "Monitoring point saved.");
         }
@@ -227,6 +241,8 @@ public class AdminView extends JPanel {
         }
         Theme.fill(pointModel, rows);
     }
+
+    private record PointRefreshResult(AirQualityReading current, String warning) { }
 
     private void clearPointForm() {
         pointTable.clearSelection();
