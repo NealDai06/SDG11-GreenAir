@@ -60,7 +60,7 @@ public class AirQualityService {
         this.clock = Objects.requireNonNull(clock, "clock").withZone(OpenMeteoClient.TIME_ZONE);
     }
 
-    /** Reuses data for up to 30 minutes; failed requests wait one minute before another API attempt. */
+    /** Reuses data for up to 30 minutes; automatic retries wait one minute after a failed request. */
     public synchronized AirQualityReading getCurrentReading(String pointId) {
         String id = requirePointId(pointId);
         requireActivePoint(id);
@@ -68,7 +68,7 @@ public class AirQualityService {
         if (latest != null && latest.fetchedAt().isAfter(LocalDateTime.now(clock).minus(CACHE_MAX_AGE))) {
             return latest.withCached(true);
         }
-        return refresh(id);
+        return refresh(id, false);
     }
 
     /** Gets forecasts after the current time, refreshing stale or missing data when possible. */
@@ -97,24 +97,36 @@ public class AirQualityService {
         return saved.stream().map(reading -> reading.withCached(true)).toList();
     }
 
-    /** Gets saved non-forecast readings without making a network request. */
-    public List<AirQualityReading> getHistory(String pointId) {
-        return airQualityRepository.findHistory(requirePointId(pointId));
+    /** Gets saved measurements for the point's current coordinates without making a network request. */
+    public synchronized List<AirQualityReading> getHistory(String pointId) {
+        String id = requirePointId(pointId);
+        monitoringPointService.findAll().stream().filter(point -> point.id().equals(id)).findFirst().ifPresent(point -> {
+            if (airQualityRepository.useCoordinates(id, point.latitude(), point.longitude())) {
+                failures.remove(id + ":current");
+                failures.remove(id + ":forecast");
+            }
+        });
+        return airQualityRepository.findHistory(id);
     }
 
     /**
      * Requests current and recent readings and checks the latest fresh reading for pollution alerts.
      * If the API fails, returns the last known non-forecast reading with its cached flag set.
+     * An explicit refresh bypasses the failed-request cooldown and attempts the API immediately.
      *
      * @throws IllegalStateException if the API fails and there is no reading for this point
      */
     public synchronized AirQualityReading refresh(String pointId) {
+        return refresh(pointId, true);
+    }
+
+    private AirQualityReading refresh(String pointId, boolean forceRefresh) {
         String id = requirePointId(pointId);
         MonitoringPoint point = requireActivePoint(id);
         String key = id + ":current";
         AirQualityReading current;
         try {
-            checkRetryDelay(key);
+            if (!forceRefresh) checkRetryDelay(key);
             List<AirQualityReading> readings = forPoint(id,
                     apiClient.fetchAirQuality(point.latitude(), point.longitude()));
             current = readings.stream().max(Comparator.comparing(AirQualityReading::validTime))
