@@ -4,6 +4,7 @@ import javax.swing.*;
 import javax.swing.border.*;
 import javax.swing.table.*;
 import java.awt.*;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -20,6 +21,8 @@ public final class Theme {
     static final Color TEXT = new Color(0x263238);
     static final Color MUTED = new Color(0x607D8B);
     static final Color LINE = new Color(0xCFD8DC);
+    static final Color API_ERROR = new Color(0xB71C1C);
+    static final ZoneId TIME_ZONE = ZoneId.of("Asia/Kuala_Lumpur");
     static final Font TITLE = new Font("SansSerif", Font.BOLD, 24);
     static final Font HEADING = new Font("SansSerif", Font.BOLD, 15);
     static final Font BODY = new Font("SansSerif", Font.PLAIN, 13);
@@ -194,6 +197,11 @@ public final class Theme {
 
     /** Runs network work off the Swing event thread and restores controls after success or failure. */
     static <T> void background(JComponent parent, Callable<T> action, Consumer<T> showResult) {
+        background(parent, action, showResult, failure -> error(parent, failure.getMessage()));
+    }
+
+    /** Allows a view to update its own loading/error display before showing the existing error dialog. */
+    static <T> void background(JComponent parent, Callable<T> action, Consumer<T> showResult, Consumer<Throwable> showFailure) {
         if (Boolean.TRUE.equals(parent.getClientProperty("greenair.busy"))) return;
         parent.putClientProperty("greenair.busy", true);
         Map<Component, Boolean> controls = new LinkedHashMap<>();
@@ -208,8 +216,8 @@ public final class Theme {
                 parent.putClientProperty("greenair.busy", false);
                 try { showResult.accept(get()); }
                 catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-                catch (ExecutionException e) { error(parent, e.getCause().getMessage()); }
-                catch (RuntimeException e) { error(parent, e.getMessage()); }
+                catch (ExecutionException e) { showFailure.accept(e.getCause()); }
+                catch (RuntimeException e) { showFailure.accept(e); }
             }
         }.execute();
     }
