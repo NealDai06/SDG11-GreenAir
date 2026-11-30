@@ -1,3 +1,4 @@
+
 package AirQualityController;
 
 import java.io.IOException;
@@ -68,6 +69,7 @@ public class AirQualityRepository {
         refreshSnapshot();
         return readings.values().stream()
                 .filter(reading -> pointId.equals(reading.pointId()) && !reading.isForecast())
+                .filter(this::matchesCoordinates)
                 .sorted(BY_VALID_TIME).toList();
     }
 
