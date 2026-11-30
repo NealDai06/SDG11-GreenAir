@@ -31,7 +31,7 @@ public class ResidentView extends JPanel {
     private final JLabel pm25Value = valueLabel(), pm10Value = valueLabel(), aqiValue = valueLabel();
     private final JLabel aqiCategory = Theme.heading(" ");
     private final JLabel aqUpdated = Theme.muted("No data loaded yet.");
-    private final DefaultTableModel forecastModel = Theme.readOnlyModel("Time", "PM2.5 (µg/m³)", "PM10 (µg/m³)", "US AQI");
+    private final AqiChartPanel aqiChart = new AqiChartPanel();
 
     private final JComboBox<String> parkDistrict = newDistrictCombo();
     private final DefaultTableModel parkModel = Theme.readOnlyModel("Park", "District", "Latitude", "Longitude");
@@ -96,11 +96,12 @@ public class ResidentView extends JPanel {
         JPanel page = Theme.page();
         JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
         top.setOpaque(false);
-        JButton fetch = Theme.primaryButton("Check air quality");
+        JButton fetch = Theme.primaryButton("Refresh air quality");
         top.add(Theme.heading("District"));
         top.add(aqDistrict);
         top.add(fetch);
         fetch.addActionListener(e -> Theme.guard(this, this::loadAirQuality));
+        aqDistrict.addActionListener(e -> clearAirQuality("Select a district and refresh to load its readings."));
 
         JPanel aqiCard = Theme.card();
         JPanel cards = new JPanel(new GridLayout(1, 3, 14, 0));
@@ -115,16 +116,19 @@ public class ResidentView extends JPanel {
         north.add(cards, BorderLayout.CENTER);
         north.add(aqUpdated, BorderLayout.SOUTH);
 
-        JTable table = new JTable(forecastModel);
-        Theme.styleTable(table);
-        table.getColumnModel().getColumn(3).setCellRenderer(new Theme.AqiCellRenderer());
         JPanel forecast = new JPanel(new BorderLayout(0, 6));
         forecast.setOpaque(false);
-        forecast.add(Theme.heading("Forecast"), BorderLayout.NORTH);
-        forecast.add(Theme.scroll(table), BorderLayout.CENTER);
+        forecast.add(Theme.heading("US AQI — history and forecast"), BorderLayout.NORTH);
+        forecast.add(aqiChart, BorderLayout.CENTER);
         page.add(north, BorderLayout.NORTH);
         page.add(forecast, BorderLayout.CENTER);
-        return page;
+        // Preserve the plot's readable height when the window is small; the API footer stays visible.
+        JScrollPane scroll = new JScrollPane(page, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getVerticalScrollBar().setUnitIncrement(20);
+        JPanel container = new JPanel(new BorderLayout());
+        container.add(scroll, BorderLayout.CENTER);
+        return container;
     }
 
     private JPanel buildRegionsTab() {
@@ -135,14 +139,12 @@ public class ResidentView extends JPanel {
         top.setOpaque(false);
         top.add(toggle);
         top.add(refresh);
-        top.add(Theme.muted("Select a region, then subscribe to receive pollution alerts for it."));
 
         Theme.styleTable(regionTable);
         regionTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         regionTable.getColumnModel().getColumn(1).setCellRenderer(new Theme.AqiCellRenderer());
         page.add(top, BorderLayout.NORTH);
         page.add(Theme.scroll(regionTable), BorderLayout.CENTER);
-        page.add(Theme.muted("Subscribed regions are used for the Alerts tab and for pop-up alerts."), BorderLayout.SOUTH);
 
         toggle.addActionListener(e -> Theme.guard(this, this::toggleSubscription));
         refresh.addActionListener(e -> Theme.guard(this, () -> { loadRegions(true); refreshAlerts(); }));
@@ -255,15 +257,32 @@ public class ResidentView extends JPanel {
 
     private void loadAirQuality() throws Exception {
         String pid = pointId(aqDistrict);
+        frame.apiRefreshing();
         Theme.background(this, () -> {
-            AirQualityReading current = c.airQuality().getCurrentReading(pid);
-            try { return new AirQualityResult(current, c.airQuality().getForecast(pid), ""); }
-            catch (IllegalStateException e) { return new AirQualityResult(current, List.of(), " Forecast unavailable."); }
-        }, this::showAirQuality);
+            AirQualityReading current = null;
+            String warning = "";
+            try { current = c.airQuality().refresh(pid); }
+            catch (IllegalStateException e) { warning = " Current reading unavailable."; }
+            List<AirQualityReading> history = c.airQuality().getHistory(pid);
+            List<AirQualityReading> forecast;
+            try { forecast = c.airQuality().getForecast(pid); }
+            catch (IllegalStateException e) { forecast = List.of(); warning += " Forecast unavailable."; }
+            return new AirQualityResult(current, history, forecast, warning);
+        }, this::showAirQuality, failure -> {
+            clearAirQuality("Unable to load readings for this location.");
+            frame.showApiResult(0, 0, 1);
+            Theme.error(this, failure.getMessage());
+        });
     }
 
     private void showAirQuality(AirQualityResult result) {
         AirQualityReading r = result.current();
+        if (r == null) {
+            clearAirQuality("No historical current reading is available." + result.warning());
+            aqiChart.setReadings(result.history(), null, result.forecast());
+            frame.showApiResult(0, 0, 1);
+            return;
+        }
         pm25Value.setText(String.format("%.1f", r.pm25()));
         pm10Value.setText(String.format("%.1f", r.pm10()));
         aqiValue.setText(String.valueOf(r.usAqi()));
@@ -271,14 +290,20 @@ public class ResidentView extends JPanel {
         Color col = Theme.aqiColor(r.usAqi());
         aqiValue.setForeground(col);
         aqiCategory.setForeground(col);
-        aqUpdated.setText((r.cached() ? "Cached data" : "Live data") + " - reading for " + r.validTime().format(FMT)
-                + ", fetched at " + r.fetchedAt().format(FMT) + "." + result.warning());
-        List<Object[]> rows = new ArrayList<>();
-        for (AirQualityReading f : result.forecast()) {
-            rows.add(new Object[]{f.validTime().format(FMT), f.pm25(), f.pm10(), f.usAqi()});
-        }
-        Theme.fill(forecastModel, rows);
+        aqUpdated.setText("Reading: " + r.validTime().format(FMT) + result.warning());
+        aqiChart.setReadings(result.history(), r, result.forecast());
+        frame.showApiResult(r.cached() ? 0 : 1, r.cached() ? 1 : 0, 0);
         refreshAlerts();
+    }
+
+    private void clearAirQuality(String message) {
+        pm25Value.setText("--");
+        pm10Value.setText("--");
+        aqiValue.setText("--");
+        aqiCategory.setText(" ");
+        aqUpdated.setText(message);
+        aqUpdated.setToolTipText(null);
+        aqiChart.setReadings(List.of(), null, List.of());
     }
 
     /** Fills the "All regions" table with the latest reading of every region and whether the user subscribed to it. */
@@ -289,25 +314,33 @@ public class ResidentView extends JPanel {
     private void loadRegions(boolean forceRefresh) {
         List<String> districts = c.monitoring().activeDistricts();
         UserProfile profile = user;
-        Theme.background(this, () -> regionRows(districts, profile, forceRefresh), rows -> {
-            Theme.fill(regionModel, rows);
+        if (forceRefresh) frame.apiRefreshing();
+        Theme.background(this, () -> regionRows(districts, profile, forceRefresh), result -> {
+            Theme.fill(regionModel, result.rows());
+            if (forceRefresh) frame.showApiResult(result.fresh(), result.history(), result.unavailable());
             refreshAlerts();
+        }, failure -> {
+            if (forceRefresh) frame.showApiResult(0, 0, districts.size());
+            Theme.error(this, failure.getMessage());
         });
     }
 
-    private List<Object[]> regionRows(List<String> districts, UserProfile profile, boolean forceRefresh) {
+    private RegionResult regionRows(List<String> districts, UserProfile profile, boolean forceRefresh) {
         List<Object[]> rows = new ArrayList<>();
+        int fresh = 0, history = 0, unavailable = 0;
         for (String district : districts) {
             String subscribed = profile.isSubscribedTo(district) ? "Subscribed" : "";
             try {
                 String pid = frame.pointForDistrict(district).id();
                 AirQualityReading r = forceRefresh ? c.airQuality().refresh(pid) : c.airQuality().getCurrentReading(pid);
+                if (r.cached()) history++; else fresh++;
                 rows.add(new Object[]{district, r.usAqi(), Theme.aqiCategory(r.usAqi()), r.validTime().format(FMT), subscribed});
             } catch (RuntimeException ex) {
+                unavailable++;
                 rows.add(new Object[]{district, "n/a", "No data", "-", subscribed});
             }
         }
-        return rows;
+        return new RegionResult(rows, fresh, history, unavailable);
     }
 
     private void toggleSubscription() {
@@ -382,7 +415,9 @@ public class ResidentView extends JPanel {
         return l;
     }
 
-    private record AirQualityResult(AirQualityReading current, List<AirQualityReading> forecast, String warning) { }
+    private record AirQualityResult(AirQualityReading current, List<AirQualityReading> history,
+                                    List<AirQualityReading> forecast, String warning) { }
+    private record RegionResult(List<Object[]> rows, int fresh, int history, int unavailable) { }
 
     private static JPanel metricCard(String caption, JLabel value, JLabel extra, JPanel card) {
         card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
