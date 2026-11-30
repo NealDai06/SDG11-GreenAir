@@ -19,6 +19,7 @@ public class OfficerView extends JPanel {
     private static final String[] STATUSES = {"Submitted", "Under review", "Action taken", "Resolved", "Dismissed"};
 
     private final MainFrame.Controllers c;
+    private final MainFrame frame;
     private final JLabel userLabel = new JLabel();
 
     private final DefaultTableModel reportModel = Theme.readOnlyModel("ID", "Submitted", "Type", "District", "Reporter", "Status");
@@ -32,6 +33,7 @@ public class OfficerView extends JPanel {
 
     public OfficerView(MainFrame frame, MainFrame.Controllers controllers) {
         this.c = controllers;
+        this.frame = frame;
         setLayout(new BorderLayout());
         setBackground(Theme.BG);
         JButton logout = Theme.secondaryButton("Log out");
@@ -160,25 +162,35 @@ public class OfficerView extends JPanel {
 
     private void refreshOverview(boolean forceRefresh) {
         List<MonitoringPoint> points = c.monitoring().getAllPoints();
-        Theme.background(this, () -> overviewRows(points, forceRefresh), rows -> {
-            Theme.fill(overviewModel, rows);
+        if (forceRefresh) frame.apiRefreshing();
+        Theme.background(this, () -> overviewRows(points, forceRefresh), result -> {
+            Theme.fill(overviewModel, result.rows());
+            if (forceRefresh) frame.showApiResult(result.fresh(), result.history(), result.unavailable());
             refreshAlerts();
+        }, failure -> {
+            if (forceRefresh) frame.showApiResult(0, 0, 1);
+            Theme.error(this, failure.getMessage());
         });
     }
 
-    private List<Object[]> overviewRows(List<MonitoringPoint> points, boolean forceRefresh) {
+    private OverviewResult overviewRows(List<MonitoringPoint> points, boolean forceRefresh) {
         List<Object[]> rows = new ArrayList<>();
+        int fresh = 0, history = 0, unavailable = 0;
         for (MonitoringPoint p : points) {
             if (!p.active()) continue;
             try {
                 AirQualityReading r = forceRefresh ? c.airQuality().refresh(p.id()) : c.airQuality().getCurrentReading(p.id());
+                if (r.cached()) history++; else fresh++;
                 rows.add(new Object[]{p.name(), p.district(), r.pm25(), r.pm10(), r.usAqi(), Theme.aqiCategory(r.usAqi())});
             } catch (RuntimeException ex) {
+                unavailable++;
                 rows.add(new Object[]{p.name(), p.district(), "-", "-", "-", "No data"});
             }
         }
-        return rows;
+        return new OverviewResult(rows, fresh, history, unavailable);
     }
+
+    private record OverviewResult(List<Object[]> rows, int fresh, int history, int unavailable) { }
 
     /** Observer callback: a new alert from any district. Adds it to the table and shows a notification. */
     public void showAlert(PollutionAlert a) {
