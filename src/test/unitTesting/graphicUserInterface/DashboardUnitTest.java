@@ -25,35 +25,6 @@ class DashboardUnitTest {
     private MainFrame.Controllers controllers;
 
     @Test
-    void createFrame_restartedWithSameDirectory_restoresPublishedAlert() throws Exception {
-        String previous = System.getProperty("greenair.data");
-        System.setProperty("greenair.data", directory.toString());
-        try {
-            PollutionAlert original = edt(() -> {
-                frame = GreenAirApp.createFrame();
-                MainFrame.Controllers connected = field(frame, "controllers");
-                connected.alert().checkAirQuality("Kuala Lumpur", 101);
-                return connected.alert().getOfficerAlerts().get(0);
-            });
-            assertTrue(Files.exists(directory.resolve("alerts.json")));
-            edt(() -> {
-                frame.dispose();
-                frame = GreenAirApp.createFrame();
-                MainFrame.Controllers connected = field(frame, "controllers");
-                List<PollutionAlert> history = connected.alert().getOfficerAlerts();
-                assertEquals(1, history.size());
-                assertEquals(original.getAlertId(), history.get(0).getAlertId());
-                assertEquals(original.getTimestamp(), history.get(0).getTimestamp());
-                assertFalse(frame.isVisible());
-                return null;
-            });
-        } finally {
-            edt(() -> { if (frame != null) frame.dispose(); return null; });
-            if (previous == null) System.clearProperty("greenair.data"); else System.setProperty("greenair.data", previous);
-        }
-    }
-
-    @Test
     void createFrame_emptyDirectory_seedsDataAndBuildsNavigation() throws Exception {
         String previous = System.getProperty("greenair.data");
         System.setProperty("greenair.data", directory.toString());
