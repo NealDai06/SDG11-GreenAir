@@ -1,4 +1,3 @@
-/**
- * Evaluates pollution thresholds and notifies subscribers.
- */
 package AlertController;
+
+/** Pollution alert controller, service, repository and observers. */

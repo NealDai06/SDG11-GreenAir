@@ -1,11 +1,25 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <module type="JAVA_MODULE" version="4">
-  <component name="NewModuleRootManager" inherit-compiler-output="true">
+  <component name="NewModuleRootManager" LANGUAGE_LEVEL="JDK_17" inherit-compiler-output="true">
     <exclude-output />
     <content url="file://$MODULE_DIR$">
-      <sourceFolder url="file://$MODULE_DIR$/src" isTestSource="false" />
+      <sourceFolder url="file://$MODULE_DIR$/src/AirQualityController" isTestSource="false" packagePrefix="AirQualityController" />
+      <sourceFolder url="file://$MODULE_DIR$/src/AlertController" isTestSource="false" packagePrefix="AlertController" />
+      <sourceFolder url="file://$MODULE_DIR$/src/GraphicUserInterface" isTestSource="false" packagePrefix="GraphicUserInterface" />
+      <sourceFolder url="file://$MODULE_DIR$/src/MonitoringPointController" isTestSource="false" packagePrefix="MonitoringPointController" />
+      <sourceFolder url="file://$MODULE_DIR$/src/RecommendationController" isTestSource="false" packagePrefix="RecommendationController" />
+      <sourceFolder url="file://$MODULE_DIR$/src/ReportController" isTestSource="false" packagePrefix="ReportController" />
+      <sourceFolder url="file://$MODULE_DIR$/src/UserController" isTestSource="false" packagePrefix="UserController" />
+      <sourceFolder url="file://$MODULE_DIR$/src/test/unitTesting/airQaulityController" isTestSource="true" packagePrefix="AirQualityController" />
+      <sourceFolder url="file://$MODULE_DIR$/src/test/unitTesting/AlertController" isTestSource="true" packagePrefix="AlertController" />
+      <sourceFolder url="file://$MODULE_DIR$/src/test/unitTesting/graphicUserInterface" isTestSource="true" packagePrefix="GraphicUserInterface" />
+      <sourceFolder url="file://$MODULE_DIR$/src/test/unitTesting/monitoringPointController" isTestSource="true" packagePrefix="MonitoringPointController" />
+      <sourceFolder url="file://$MODULE_DIR$/src/test/unitTesting/recommendationController" isTestSource="true" packagePrefix="RecommendationController" />
+      <sourceFolder url="file://$MODULE_DIR$/src/test/unitTesting/ReportController" isTestSource="true" packagePrefix="ReportController" />
+      <sourceFolder url="file://$MODULE_DIR$/src/test/unitTesting/UserController" isTestSource="true" packagePrefix="UserController" />
     </content>
     <orderEntry type="inheritedJdk" />
     <orderEntry type="sourceFolder" forTests="false" />
+    <orderEntry type="library" scope="TEST" name="junit.jupiter" level="project" />
   </component>
 </module>

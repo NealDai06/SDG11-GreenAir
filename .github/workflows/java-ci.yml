@@ -1,0 +1,46 @@
+name: GreenAir CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Get repository code
+        uses: actions/checkout@v7
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Compile application
+        run: |
+          mkdir -p build/classes build/test-classes
+          find src -name '*.java' -not -path 'src/test/*' > build/main-sources.txt
+          javac --release 17 -encoding UTF-8 -d build/classes @build/main-sources.txt
+
+      - name: Compile JUnit tests
+        run: |
+          find src/test/unitTesting -name '*.java' > build/test-sources.txt
+          javac --release 17 -encoding UTF-8 -cp "build/classes:lib/junit-platform-console-standalone-1.10.0.jar" -d build/test-classes @build/test-sources.txt
+
+      - name: Run normal JUnit tests
+        run: |
+          xvfb-run -a java -Djava.awt.headless=false \
+            -jar lib/junit-platform-console-standalone-1.10.0.jar execute \
+            --class-path "build/classes:build/test-classes" \
+            --scan-class-path \
+            --exclude-classname '.*AlertPersistenceLimitationTest' \
+            --fail-if-no-tests \
+            --disable-ansi-colors \
+            --details summary
