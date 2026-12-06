@@ -57,7 +57,7 @@ public class GreenAirApp {
         MonitoringPointController monitoringController = new MonitoringPointController(monitoringService);
 
         // Alerts (Observer pattern)
-        PollutionAlertService alertService = new PollutionAlertService(new AlertRepository());
+        PollutionAlertService alertService = new PollutionAlertService(new AlertRepository(dir.resolve("alerts.json")));
         AlertController alertController = new AlertController(alertService);
 
         // Air quality

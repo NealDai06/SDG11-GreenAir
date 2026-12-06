@@ -11,11 +11,16 @@ public class PollutionAlert {
     private final String severity;
 
     public PollutionAlert(String district, String message, String severity) {
-        this.alertId = UUID.randomUUID().toString();
+        this(UUID.randomUUID().toString(), district, message, LocalDateTime.now(), severity);
+    }
+
+    /** Restores saved metadata without generating a new identity or publication time. */
+    PollutionAlert(String alertId, String district, String message, LocalDateTime timestamp, String severity) {
+        this.alertId = alertId;
         this.district = district;
         this.message = message;
         this.severity = severity;
-        this.timestamp = LocalDateTime.now();
+        this.timestamp = timestamp;
     }
 
     public String getAlertId() { return alertId; }
